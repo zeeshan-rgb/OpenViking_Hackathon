@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VikingMind — Context-Aware Developer Assistant</title>
+  <meta name="description" content="VikingMind: An AI assistant powered by OpenViking and Valkey for intelligent codebase exploration, contextual chat, and visual retrieval trajectories." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ═══════════════════ CONNECTION MODAL ═══════════════════ -->
+  <div id="connection-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-icon">⚡</div>
+        <h2>Connect to VikingMind</h2>
+        <p class="modal-subtitle">Configure your OpenViking Server &amp; Valkey cache</p>
+      </div>
+      <div class="modal-body">
+        <div class="input-group">
+          <label for="input-ov-url">OpenViking Server URL</label>
+          <input id="input-ov-url" type="text" value="http://127.0.0.1:1933" placeholder="http://127.0.0.1:1933" />
+        </div>
+        <div class="input-group">
+          <label for="input-api-key">API Key <span class="optional">(optional)</span></label>
+          <input id="input-api-key" type="password" placeholder="ov-api-key-xxxx" />
+        </div>
+        <div class="input-row">
+          <div class="input-group">
+            <label for="input-valkey-host">Valkey Host</label>
+            <input id="input-valkey-host" type="text" value="127.0.0.1" />
+          </div>
+          <div class="input-group">
+            <label for="input-valkey-port">Port</label>
+            <input id="input-valkey-port" type="text" value="6379" />
+          </div>
+        </div>
+        <div class="input-group">
+          <label for="input-llm-provider">LLM Provider</label>
+          <select id="input-llm-provider">
+            <option value="gemini">Gemini API</option>
+            <option value="openai">OpenAI API</option>
+            <option value="ollama">Ollama (Local LLM)</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="input-llm-key">LLM API Key <span class="optional">(not needed for Ollama)</span></label>
+          <input id="input-llm-key" type="password" placeholder="AIzaSy... or sk-..." />
+        </div>
+        <div class="input-group">
+          <label for="input-llm-model">LLM Model Name <span class="optional">(optional)</span></label>
+          <input id="input-llm-model" type="text" placeholder="e.g. gemini-1.5-flash, gpt-4o-mini, llama3" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-connect-demo" class="btn btn-secondary">Run Demo Mode</button>
+        <button id="btn-connect" class="btn btn-primary">Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ MAIN APPLICATION ═══════════════════ -->
+  <div id="app" class="app-layout">
+
+    <!-- ─── MOBILE HAMBURGER TOGGLE ─── -->
+    <button id="btn-sidebar-toggle" class="sidebar-mobile-toggle" title="Toggle sidebar" aria-label="Toggle sidebar">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="6" x2="21" y2="6"/>
+        <line x1="3" y1="12" x2="21" y2="12"/>
+        <line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+
+    <!-- ─── LEFT SIDEBAR: RECENT CHATS ─── -->
+    <aside id="sidebar-chats" class="sidebar-chats">
+      <!-- Sidebar Header -->
+      <div class="sidebar-chats-header">
+        <div class="sidebar-brand">
+          <span class="sidebar-brand-icon">◆</span>
+          <span class="sidebar-brand-text">VikingMind</span>
+        </div>
+        <button id="btn-new-chat" class="btn-new-chat" title="New Chat">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Search Bar -->
+      <div class="sidebar-search">
+        <div class="sidebar-search-inner">
+          <svg class="sidebar-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="chat-search" type="text" placeholder="Search chats…" />
+        </div>
+      </div>
+
+      <!-- Chat List (scrollable) -->
+      <div id="chat-list" class="sidebar-chat-list">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- User Profile Footer -->
+      <div class="sidebar-user-footer">
+        <div class="sidebar-user-info">
+          <div class="sidebar-user-avatar">ZM</div>
+          <div class="sidebar-user-details">
+            <span class="sidebar-user-name">Zeeshan Mehdi</span>
+            <span class="sidebar-user-status">Online</span>
+          </div>
+        </div>
+        <button id="btn-settings" class="sidebar-settings-btn" title="Settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ─── SIDEBAR OVERLAY (mobile) ─── -->
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
+
+    <!-- ─── RIGHT PANEL: CHAT + TOPBAR ─── -->
+    <div class="main-panel">
+
+      <!-- ─── TOP BAR ─── -->
+      <header id="topbar" class="topbar">
+        <div class="topbar-left">
+          <div class="status-pills">
+            <div id="pill-ov" class="status-pill connected">
+              <span class="pulse-dot"></span>
+              <span>OpenViking</span>
+            </div>
+            <div id="pill-valkey" class="status-pill connected">
+              <span class="pulse-dot valkey"></span>
+              <span>Valkey Cache</span>
+            </div>
+            <div id="pill-llm" class="status-pill connected">
+              <span class="pulse-dot llm"></span>
+              <span id="llm-provider-label">GPT-4o</span>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span id="memory-indicator" class="memory-chip" style="display:none;" title="Messages in memory"></span>
+          <button id="btn-clear-memory" class="icon-btn" title="Clear conversation memory">🧠</button>
+          <button id="btn-theme" class="icon-btn" title="Toggle Theme">
+            <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <svg id="theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/>
+              <line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- ─── MAIN CONTENT ─── -->
+      <div class="main-content">
+
+        <!-- ─── CENTER: CHAT AREA ─── -->
+        <main id="chat-area" class="chat-area">
+          <div id="chat-messages" class="chat-messages">
+            <!-- Welcome message -->
+            <div class="welcome-hero">
+              <div class="welcome-icon-ring">
+                <div class="welcome-icon">◆</div>
+              </div>
+              <h1>Welcome to VikingMind</h1>
+              <p>Your context-aware developer assistant powered by <strong>OpenViking</strong> and <strong>Valkey</strong>.</p>
+              <p class="welcome-sub">Ask questions about your codebase, explore files, and watch the AI traverse your project's knowledge graph in real-time.</p>
+              <div class="quick-actions">
+                <button class="quick-btn" data-question="What is OpenViking and how does it work?">What is OpenViking?</button>
+                <button class="quick-btn" data-question="Explain the tiered context loading strategy (L0/L1/L2).">Explain L0/L1/L2 layers</button>
+                <button class="quick-btn" data-question="How does Valkey cache improve retrieval latency?">Valkey cache benefits</button>
+                <button class="quick-btn" data-question="Show me the directory recursive retrieval algorithm.">Recursive retrieval</button>
+              </div>
+            </div>
+          </div>
+          <div class="chat-input-area">
+            <div class="chat-input-wrapper">
+              <textarea id="chat-input" rows="1" placeholder="Ask VikingMind about your codebase…"></textarea>
+              <button id="btn-send" class="btn-send" title="Send">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              </button>
+            </div>
+            <div class="chat-input-hint">VikingMind uses OpenViking's directory-recursive retrieval with Valkey caching. Responses are AI-generated.</div>
+          </div>
+        </main>
+
+        <!-- ─── RIGHT SIDEBAR: RETRIEVAL + CACHE ─── -->
+        <aside id="sidebar-right" class="sidebar sidebar-right">
+          <div class="sidebar-header">
+            <h3>Retrieval Trajectory</h3>
+            <button id="btn-collapse-right" class="icon-btn-sm" title="Collapse">▷</button>
+          </div>
+
+          <!-- Retrieval trajectory tree -->
+          <div id="trajectory-panel" class="trajectory-panel">
+            <div class="trajectory-placeholder">
+              <div class="trajectory-placeholder-icon">🔍</div>
+              <p>Ask a question to see the retrieval path</p>
+            </div>
+          </div>
+
+          <!-- Valkey Cache Metrics -->
+          <div class="cache-panel">
+            <div class="cache-header">
+              <h4>Valkey Cache Metrics</h4>
+              <span class="cache-badge live">LIVE</span>
+            </div>
+            <div class="cache-metrics">
+              <div class="metric-card">
+                <div class="metric-value" id="metric-hit-rate">94.2%</div>
+                <div class="metric-label">Hit Rate</div>
+                <div class="metric-bar"><div class="metric-bar-fill" id="bar-hit-rate" style="width:94.2%"></div></div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-value" id="metric-latency">0.8ms</div>
+                <div class="metric-label">Avg Latency</div>
+                <div class="metric-bar"><div class="metric-bar-fill latency" id="bar-latency" style="width:8%"></div></div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-value" id="metric-keys">1,247</div>
+                <div class="metric-label">Cached Keys</div>
+                <div class="metric-bar"><div class="metric-bar-fill keys" id="bar-keys" style="width:62%"></div></div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-value" id="metric-memory">28.4 MB</div>
+                <div class="metric-label">Memory Used</div>
+                <div class="metric-bar"><div class="metric-bar-fill memory" id="bar-memory" style="width:35%"></div></div>
+              </div>
+            </div>
+            <div class="cache-activity">
+              <h5>Recent Activity</h5>
+              <div id="cache-log" class="cache-log">
+                <div class="cache-entry hit"><span class="cache-op">HIT</span> <span class="cache-key">emb:ragfs:docs/api</span> <span class="cache-time">2ms</span></div>
+                <div class="cache-entry hit"><span class="cache-op">HIT</span> <span class="cache-key">emb:ragfs:src/main</span> <span class="cache-time">1ms</span></div>
+                <div class="cache-entry miss"><span class="cache-op">MISS</span> <span class="cache-key">emb:ragfs:tests/unit</span> <span class="cache-time">—</span></div>
+                <div class="cache-entry set"><span class="cache-op">SET</span> <span class="cache-key">emb:ragfs:tests/unit</span> <span class="cache-time">3ms</span></div>
+                <div class="cache-entry hit"><span class="cache-op">HIT</span> <span class="cache-key">traj:retrieval:q42</span> <span class="cache-time">0ms</span></div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
